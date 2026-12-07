@@ -1320,8 +1320,9 @@ a { color: inherit; }
   pointer-events: auto;
   display: inline-flex;
   align-items: flex-end;
-  gap: 7px;
-  padding: 6px 10px 7px;
+  gap: 8px;
+  height: 58px;
+  padding: 0 11px 7px;
   border-radius: 19px;
   background: var(--mac-dock-bg);
   backdrop-filter: blur(34px) saturate(195%);
@@ -1338,33 +1339,35 @@ a { color: inherit; }
   padding: 0;
   width: 44px;
   height: 44px;
+  flex: 0 0 auto;
   display: grid;
   place-items: center;
   cursor: pointer;
   transform-origin: bottom center;
-  will-change: transform;
+  will-change: width, height;
   text-decoration: none;
 }
 
 .dock-item:active svg { transform: scale(0.92); }
 .dock-item svg {
-  width: 44px;
-  height: 44px;
-  border-radius: 10.5px;
+  width: 100%;
+  height: 100%;
+  border-radius: 23.5%;
   display: block;
-  filter: drop-shadow(0 4px 8px rgba(0, 0, 0, 0.32));
+  filter: drop-shadow(0 5px 10px rgba(0, 0, 0, 0.34));
   transition: transform .14s var(--spring-pop);
 }
 
 .dock-tip {
   position: absolute;
-  bottom: calc(100% + 10px);
+  bottom: calc(100% + 11px);
   left: 50%;
-  transform: translateX(-50%) translateY(4px);
-  padding: 3px 9px;
-  border-radius: 6px;
+  transform: translateX(-50%) translateY(4px) scale(0.95);
+  padding: 4px 10px;
+  border-radius: 7px;
   background: var(--mac-popover-bg);
-  backdrop-filter: blur(22px);
+  backdrop-filter: blur(24px) saturate(180%);
+  -webkit-backdrop-filter: blur(24px) saturate(180%);
   border: 0.5px solid var(--mac-popover-border);
   color: var(--mac-fg);
   font-size: 11px;
@@ -1372,12 +1375,21 @@ a { color: inherit; }
   white-space: nowrap;
   opacity: 0;
   pointer-events: none;
-  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.3);
-  transition: opacity .12s ease, transform .12s ease;
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.32);
+  transition: opacity .13s ease, transform .18s var(--spring-pop);
+}
+.dock-tip::after {
+  content: "";
+  position: absolute;
+  top: 100%;
+  left: 50%;
+  transform: translateX(-50%);
+  border: 5px solid transparent;
+  border-top-color: var(--mac-popover-bg);
 }
 .dock-item:hover .dock-tip {
   opacity: 1;
-  transform: translateX(-50%) translateY(0);
+  transform: translateX(-50%) translateY(0) scale(1);
 }
 
 .dock-dot {
@@ -1410,10 +1422,10 @@ a { color: inherit; }
 
 .dock-divider {
   width: 1px;
-  height: 32px;
-  align-self: center;
+  height: 34px;
+  margin: 0 2px 5px;
   background: var(--mac-dock-border);
-  margin: 0 2px;
+  flex: 0 0 auto;
 }
 
 /* ==========================================================================
@@ -1541,8 +1553,8 @@ a { color: inherit; }
   .pf-sidebar a.sb-item { display: none; }
   .sb-sec { display: none; }
   .am-kpis { grid-template-columns: repeat(2, 1fr); }
-  .dock-item { width: 38px; height: 38px; }
-  .dock-item svg { width: 38px; height: 38px; }
+  .mac-dock { height: 52px; gap: 6px; padding: 0 9px 7px; }
+  .dock-item { width: 38px !important; height: 38px !important; }
 }
 
 /* ==========================================================================

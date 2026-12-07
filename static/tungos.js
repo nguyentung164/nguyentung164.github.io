@@ -482,23 +482,54 @@
     });
   });
 
-  /* ── Inertia-Damped Parabolic macOS Dock Magnification (120Hz silky lerp) ── */
+  /* ── True macOS Layout-Flow Dock Magnification (Zero Overlap, Fixed Gap) ── */
   const dockEl = document.getElementById("macDock");
   const dockItems = [...dockEl.querySelectorAll(".dock-item")];
-  const dockState = dockItems.map(() => ({ cs: 1, cl: 0, ts: 1, tl: 0 }));
+  const DOCK_BASE = 44;
+  const DOCK_MAX_ADD = 20; // grows smoothly 44px -> 64px while pushing neighbors cleanly
+  const DOCK_RADIUS = 136;
+  const dockState = dockItems.map(() => ({ cur: DOCK_BASE, target: DOCK_BASE }));
+  let dockRest = null;
   let dockRaf = 0;
+
+  function captureDockRest() {
+    const dr = dockEl.getBoundingClientRect();
+    const w = Math.max(1, dr.width);
+    dockRest = {
+      width: w,
+      u: dockItems.map(item => {
+        const r = item.getBoundingClientRect();
+        return ((r.left + r.width / 2) - dr.left) / w;
+      })
+    };
+  }
+
+  function applyDockSizesImmediate(pointerClientX) {
+    if (!dockRest) captureDockRest();
+    const dr = dockEl.getBoundingClientRect();
+    const u = (pointerClientX - dr.left) / Math.max(1, dr.width);
+    dockItems.forEach((item, i) => {
+      const dist = Math.abs(u - dockRest.u[i]) * dockRest.width;
+      const t = Math.max(0, 1 - dist / DOCK_RADIUS);
+      const curve = Math.pow(Math.cos((1 - t) * Math.PI * 0.5), 2);
+      dockState[i].target = DOCK_BASE + DOCK_MAX_ADD * curve;
+    });
+    if (!dockRaf) dockRaf = requestAnimationFrame(tickDock);
+  }
 
   function tickDock() {
     let moving = false;
     dockItems.forEach((item, i) => {
       const s = dockState[i];
-      s.cs += (s.ts - s.cs) * 0.24;
-      s.cl += (s.tl - s.cl) * 0.24;
-      if (Math.abs(s.ts - s.cs) > 0.002 || Math.abs(s.tl - s.cl) > 0.04) moving = true;
-      else { s.cs = s.ts; s.cl = s.tl; }
-      item.style.transform = (s.cs === 1 && s.cl === 0)
-        ? ""
-        : `translateY(${-s.cl.toFixed(2)}px) scale(${s.cs.toFixed(3)})`;
+      s.cur += (s.target - s.cur) * 0.22;
+      if (Math.abs(s.target - s.cur) > 0.12) {
+        moving = true;
+      } else {
+        s.cur = s.target;
+      }
+      const px = s.cur.toFixed(2) + "px";
+      item.style.width = px;
+      item.style.height = px;
     });
     dockRaf = moving ? requestAnimationFrame(tickDock) : 0;
   }
@@ -518,23 +549,21 @@
   });
 
   if (!reducedMotion) {
+    dockEl.addEventListener("pointerenter", e => {
+      if (window.innerWidth <= 680) return;
+      const atRest = dockState.every(s => Math.abs(s.cur - DOCK_BASE) < 0.5);
+      if (atRest || !dockRest) captureDockRest();
+      applyDockSizesImmediate(e.clientX);
+    });
     dockEl.addEventListener("pointermove", e => {
       if (window.innerWidth <= 680) return;
-      dockItems.forEach((item, i) => {
-        const r = item.getBoundingClientRect();
-        const center = r.left + r.width / 2;
-        const dist = Math.abs(e.clientX - center);
-        const t = Math.max(0, 1 - dist / 132);
-        const curve = Math.sin(t * Math.PI * 0.5);
-        dockState[i].ts = 1 + curve * 0.36;
-        dockState[i].tl = curve * 10;
-      });
-      if (!dockRaf) dockRaf = requestAnimationFrame(tickDock);
+      applyDockSizesImmediate(e.clientX);
     });
     dockEl.addEventListener("pointerleave", () => {
-      dockState.forEach(s => { s.ts = 1; s.tl = 0; });
+      dockState.forEach(s => { s.target = DOCK_BASE; });
       if (!dockRaf) dockRaf = requestAnimationFrame(tickDock);
     });
+    window.addEventListener("resize", () => { dockRest = null; });
   }
 
   /* ── Menu Bar Dropdowns, Control Center & Desktop Context Menu ── */
