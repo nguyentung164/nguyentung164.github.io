@@ -430,6 +430,11 @@ def base_shell(*, title: str, description: str, root_rel: str, active_nav: str, 
   </script>
 </head>
 <body>
+  {'''<canvas id="scene-webgl" class="scene-webgl" aria-hidden="true"></canvas>
+  <div class="scroll-hud" aria-hidden="true">
+    <div class="scroll-hud-track"><span id="scroll-hud-thumb" class="scroll-hud-thumb"></span></div>
+    <span id="scroll-hud-label" class="scroll-hud-label">00 · TOPO</span>
+  </div>''' if active_nav == 'home' else ''}
   <header class="site-nav">
     <div class="container nav-inner">
       <a class="brand" href="{root_rel}">
@@ -469,7 +474,7 @@ def base_shell(*, title: str, description: str, root_rel: str, active_nav: str, 
     </div>
   </footer>
   <script src="{root_rel}static/app.js"></script>
-  {f'<script type="module" src="{root_rel}static/hero-three.js"></script>' if active_nav == 'home' else ''}
+  {f'<script type="module" src="{root_rel}static/scene-three.js"></script>' if active_nav == 'home' else ''}
 </body>
 </html>
 """
@@ -538,7 +543,6 @@ def render_home(tel, posts):
     ]
 
     content = f"""    <section class="hero">
-      <canvas id="hero-webgl" class="hero-webgl" aria-hidden="true"></canvas>
       <div class="hero-scrim" aria-hidden="true"></div>
       <div class="container hero-grid">
         <div class="hero-left">
@@ -586,7 +590,7 @@ def render_home(tel, posts):
         </aside>
       </div>
       <div class="container webgl-caption" aria-hidden="true">
-        <span>WEBGL · KINETIC TOPOGRAPHY · MOVE / CLICK TO INTERACT</span>
+        <span>WEBGL · SCROLL-CHOREOGRAPHED 3D · MOVE / CLICK / SCROLL</span>
       </div>
     </section>
 
