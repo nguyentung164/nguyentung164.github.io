@@ -427,6 +427,9 @@ def render_desktop_markup(tel, posts, is_preview=False):
     </div>
 
     <div class="mb-right">
+      <button type="button" class="mb-btn mb-icon-btn" id="mbThemeBtn" title="Switch Dark / Light Mode" aria-label="Toggle Dark / Light">
+        <svg id="mbThemeIcon" width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><circle cx="8" cy="8" r="2.8"/><path d="M8 1.6v1.5M8 12.9v1.5M1.6 8h1.5M12.9 8h1.5M3.5 3.5l1.1 1.1M11.4 11.4l1.1 1.1M12.5 3.5l-1.1 1.1M4.6 11.4l-1.1 1.1"/></svg>
+      </button>
       <button type="button" class="mb-btn mb-icon-btn" id="mbSpotBtn" title="Spotlight Search (⌘K)" aria-label="Spotlight">
         <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round"><circle cx="7" cy="7" r="4.6"/><path d="m10.5 10.5 3.3 3.3"/></svg>
       </button>
@@ -624,8 +627,8 @@ def render_desktop_markup(tel, posts, is_preview=False):
             <button type="button" class="term-chip" data-cmd="neofetch">neofetch</button>
             <button type="button" class="term-chip" data-cmd="projects">projects</button>
             <button type="button" class="term-chip" data-cmd="open notes">open notes</button>
-            <button type="button" class="term-chip" data-cmd="wallpaper sequoia">wp sequoia</button>
-            <button type="button" class="term-chip" data-cmd="theme light">light</button>
+            <button type="button" class="term-chip" data-cmd="wallpaper next">wallpaper</button>
+            <button type="button" class="term-chip" id="termThemeChip" data-cmd="theme">light</button>
             <button type="button" class="term-chip" data-cmd="help">help</button>
           </div>
           <form class="term-form" id="termForm" autocomplete="off">

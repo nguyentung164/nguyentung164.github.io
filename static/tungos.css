@@ -3,7 +3,8 @@
    ========================================================================== */
 *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
 
-:root {
+:root,
+.mac-screen[data-os-theme="dark"] {
   --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Inter", "Segoe UI", system-ui, sans-serif;
   --font-mono: "SF Mono", ui-monospace, "JetBrains Mono", Menlo, Consolas, monospace;
 
@@ -46,7 +47,8 @@
   --mac-code-bg: rgba(10, 12, 16, 0.62);
 }
 
-[data-theme="light"] {
+[data-theme="light"],
+.mac-screen[data-os-theme="light"] {
   --mac-accent: #007aff;
   --mac-accent-soft: rgba(0, 122, 255, 0.14);
   --mac-notes-accent: #d49000;
@@ -139,7 +141,7 @@ a { color: inherit; }
   object-position: 50% 56%;
   filter: brightness(0.76) contrast(1.06) saturate(0.96);
 }
-[data-theme="light"] .mac-wp[data-wp="yosemite"] {
+.mac-screen[data-os-theme="light"] .mac-wp[data-wp="yosemite"] {
   filter: brightness(1.02) contrast(1.01) saturate(1.02);
 }
 
@@ -147,7 +149,7 @@ a { color: inherit; }
   object-position: 50% 46%;
   filter: brightness(0.84) contrast(1.05) saturate(0.95);
 }
-[data-theme="light"] .mac-wp[data-wp="sequoia"] {
+.mac-screen[data-os-theme="light"] .mac-wp[data-wp="sequoia"] {
   filter: brightness(1.12) contrast(0.96) saturate(0.88);
 }
 
@@ -155,7 +157,7 @@ a { color: inherit; }
   object-position: 50% 54%;
   filter: brightness(0.56) contrast(1.12);
 }
-[data-theme="light"] .mac-wp[data-wp="mono"] {
+.mac-screen[data-os-theme="light"] .mac-wp[data-wp="mono"] {
   filter: brightness(1.03) contrast(0.98);
 }
 
@@ -163,7 +165,7 @@ a { color: inherit; }
   object-position: 54% 52%;
   filter: saturate(0.38) brightness(0.76) contrast(1.07);
 }
-[data-theme="light"] .mac-wp[data-wp="studio"] {
+.mac-screen[data-os-theme="light"] .mac-wp[data-wp="studio"] {
   filter: saturate(0.45) brightness(0.96) contrast(1.02);
 }
 
@@ -181,7 +183,7 @@ a { color: inherit; }
     rgba(0, 0, 0, 0.24) 100%
   );
 }
-[data-theme="light"] .mac-wp-scrim {
+.mac-screen[data-os-theme="light"] .mac-wp-scrim {
   background: linear-gradient(
     to bottom,
     rgba(255, 255, 255, 0.22) 0%,
@@ -236,8 +238,8 @@ a { color: inherit; }
   transition: background .12s ease;
 }
 .mb-btn:hover, .mb-btn.open { background: rgba(255, 255, 255, 0.16); }
-[data-theme="light"] .mb-btn:hover,
-[data-theme="light"] .mb-btn.open { background: rgba(0, 0, 0, 0.08); }
+.mac-screen[data-os-theme="light"] .mb-btn:hover,
+.mac-screen[data-os-theme="light"] .mb-btn.open { background: rgba(0, 0, 0, 0.08); }
 
 .mb-brand {
   font-family: var(--font-mono);
@@ -663,29 +665,24 @@ a { color: inherit; }
   flex-direction: column;
   overflow: hidden;
   transform-origin: center center;
-  will-change: transform, opacity;
-  transition:
-    opacity .26s ease,
-    transform .36s var(--spring-genie),
-    filter .24s ease,
-    box-shadow .22s ease,
-    border-color .18s ease,
-    border-radius .3s ease;
-}
-.mac-win.win-morphing {
+  will-change: transform, opacity, left, top, width, height;
   transition:
     left .38s var(--spring-genie),
     top .38s var(--spring-genie),
     width .38s var(--spring-genie),
     height .38s var(--spring-genie),
     border-radius .34s ease,
-    opacity .28s ease,
+    opacity .26s ease,
     transform .38s var(--spring-genie),
-    box-shadow .26s ease,
+    filter .24s ease,
+    box-shadow .24s ease,
     border-color .18s ease;
 }
+.mac-win.win-instant {
+  transition: none !important;
+}
 .mac-win.win-dragging {
-  transition: box-shadow .16s ease, border-color .16s ease;
+  transition: box-shadow .16s ease, border-color .16s ease !important;
 }
 .mac-win.focused {
   border-color: var(--mac-win-border);
@@ -1394,7 +1391,7 @@ a { color: inherit; }
   opacity: 0;
   transition: opacity .16s ease;
 }
-[data-theme="light"] .dock-dot { background: rgba(20, 22, 28, 0.78); }
+.mac-screen[data-os-theme="light"] .dock-dot { background: rgba(20, 22, 28, 0.78); }
 .dock-item.running .dock-dot { opacity: 1; }
 
 @keyframes dockBounce {

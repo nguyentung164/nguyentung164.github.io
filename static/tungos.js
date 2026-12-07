@@ -23,23 +23,39 @@
     about: "About This Mac"
   };
 
-  /* ── Theme & Wallpaper Persistence ── */
+  /* ── Safe Storage + Theme & Wallpaper Persistence ── */
+  function safeGet(k, fb) {
+    try { return localStorage.getItem(k) || fb; } catch { return fb; }
+  }
+  function safeSet(k, v) {
+    try { localStorage.setItem(k, v); } catch {}
+  }
+
   let currentTheme = root.getAttribute("data-theme") || "dark";
-  let currentWp = localStorage.getItem("tungos_wp") || "yosemite";
+  let currentWp = safeGet("tungos_wp", "yosemite");
   let widgetsVisible = true;
 
   function applyTheme(t) {
     currentTheme = t === "light" ? "light" : "dark";
     root.setAttribute("data-theme", currentTheme);
-    try { localStorage.setItem("theme", currentTheme); } catch {}
+    screenEl?.setAttribute("data-os-theme", currentTheme);
+    safeSet("theme", currentTheme);
     document.getElementById("ccDarkBtn")?.classList.toggle("active", currentTheme === "dark");
     document.getElementById("ccLightBtn")?.classList.toggle("active", currentTheme === "light");
+    const chip = document.getElementById("termThemeChip");
+    if (chip) chip.textContent = currentTheme === "dark" ? "light" : "dark";
+    const mbIcon = document.getElementById("mbThemeIcon");
+    if (mbIcon) {
+      mbIcon.innerHTML = currentTheme === "dark"
+        ? '<circle cx="8" cy="8" r="2.8"/><path d="M8 1.6v1.5M8 12.9v1.5M1.6 8h1.5M12.9 8h1.5M3.5 3.5l1.1 1.1M11.4 11.4l1.1 1.1M12.5 3.5l-1.1 1.1M4.6 11.4l-1.1 1.1"/>'
+        : '<path d="M13.2 10.1A5.6 5.6 0 0 1 5.9 2.8a6 6 0 1 0 7.3 7.3Z" fill="currentColor" stroke="none"/>';
+    }
   }
 
   function applyWallpaper(name) {
     const valid = ["yosemite", "sequoia", "mono", "studio"];
     currentWp = valid.includes(name) ? name : "yosemite";
-    try { localStorage.setItem("tungos_wp", currentWp); } catch {}
+    safeSet("tungos_wp", currentWp);
     document.querySelectorAll(".mac-wp").forEach(img => {
       img.classList.toggle("active", img.dataset.wp === currentWp);
     });
@@ -102,17 +118,20 @@
   let topZ = 24;
   let focusedApp = "portfolio";
   const savedRects = new Map();
-  const morphTimers = new WeakMap();
 
   function setWinRect(el, x, y, w, h, animate = false) {
     if (!el) return;
-    if (animate && !reducedMotion) {
-      el.classList.add("win-morphing");
-      clearTimeout(morphTimers.get(el));
-      morphTimers.set(el, setTimeout(() => el.classList.remove("win-morphing"), 430));
-    } else {
-      el.classList.remove("win-morphing");
+    if (!animate || reducedMotion) {
+      el.classList.add("win-instant");
+      el.style.left = Math.max(8, Math.round(x)) + "px";
+      el.style.top = Math.max(8, Math.round(y)) + "px";
+      el.style.width = Math.round(w) + "px";
+      el.style.height = Math.round(h) + "px";
+      void el.offsetWidth;
+      el.classList.remove("win-instant");
+      return;
     }
+    el.classList.remove("win-instant", "win-dragging");
     el.style.left = Math.max(8, Math.round(x)) + "px";
     el.style.top = Math.max(8, Math.round(y)) + "px";
     el.style.width = Math.round(w) + "px";
@@ -374,25 +393,10 @@
       const win = document.getElementById("win-" + bar.dataset.drag);
       if (!win) return;
       focusApp(win.dataset.win, { silent: true });
-
-      // Smoothly un-maximize if dragging a maximized window
-      if (win.classList.contains("win-max")) {
-        const prev = savedRects.get(win.dataset.win);
-        win.classList.remove("win-max");
-        if (prev) {
-          const dr = desktopEl.getBoundingClientRect();
-          const relX = (e.clientX - dr.left) / Math.max(1, dr.width);
-          const newL = Math.max(8, Math.round((e.clientX - dr.left) - prev.width * relX));
-          setWinRect(win, newL, 8, prev.width, prev.height, false);
-        }
-        savedRects.delete(win.dataset.win);
-      }
-
-      win.classList.remove("win-morphing");
-      win.classList.add("win-dragging");
       drag = {
         mode: "move",
         win,
+        started: false,
         sx: e.clientX, sy: e.clientY,
         ol: win.offsetLeft, ot: win.offsetTop
       };
@@ -402,37 +406,47 @@
       if (!drag || drag.mode !== "move") return;
       const dx = e.clientX - drag.sx;
       const dy = e.clientY - drag.sy;
+      if (!drag.started) {
+        if (Math.hypot(dx, dy) < 4) return;
+        drag.started = true;
+        drag.win.classList.add("win-dragging");
+      }
       const maxX = Math.max(0, desktopEl.clientWidth - 96);
       const maxY = Math.max(0, desktopEl.clientHeight - 54);
       drag.win.style.left = Math.min(maxX, Math.max(-drag.win.offsetWidth + 96, drag.ol + dx)) + "px";
       drag.win.style.top  = Math.min(maxY, Math.max(0, drag.ot + dy)) + "px";
 
-      // Sequoia Edge-Snap Detection
+      // Sequoia Edge-Snap Detection (left / right / top edges)
       if (desktopEl.clientWidth > 680) {
         const dr = desktopEl.getBoundingClientRect();
         const px = e.clientX - dr.left;
         const py = e.clientY - dr.top;
         if (px <= 18) showSnapGhost("left");
         else if (px >= dr.width - 18) showSnapGhost("right");
-        else if (py <= 12) showSnapGhost("top");
+        else if (py <= 12 && !drag.win.classList.contains("win-max")) showSnapGhost("top");
         else showSnapGhost(null);
       }
     });
     bar.addEventListener("pointerup", () => {
       if (!drag) return;
       const wEl = drag.win;
+      const moved = drag.started;
       wEl.classList.remove("win-dragging");
-      if (activeSnap) {
+      if (moved && activeSnap) {
         const snap = activeSnap;
         showSnapGhost(null);
-        savedRects.set(wEl.dataset.win, {
-          left: drag.ol,
-          top: drag.ot,
-          width: wEl.offsetWidth,
-          height: wEl.offsetHeight
-        });
-        if (snap.zone === "top") wEl.classList.add("win-max");
+        if (!savedRects.has(wEl.dataset.win)) {
+          savedRects.set(wEl.dataset.win, {
+            left: drag.ol,
+            top: drag.ot,
+            width: wEl.offsetWidth,
+            height: wEl.offsetHeight
+          });
+        }
+        wEl.classList.toggle("win-max", snap.zone === "top");
         setWinRect(wEl, snap.rect.x, snap.rect.y, snap.rect.w, snap.rect.h, true);
+      } else {
+        showSnapGhost(null);
       }
       drag = null;
     });
@@ -443,7 +457,7 @@
       e.stopPropagation();
       const win = document.getElementById("win-" + grip.dataset.resize);
       if (!win) return;
-      win.classList.remove("win-max", "win-morphing");
+      win.classList.remove("win-max");
       win.classList.add("win-dragging");
       savedRects.delete(win.dataset.win);
       focusApp(win.dataset.win, { silent: true });
@@ -594,7 +608,10 @@
     });
   });
 
-  // Control Center controls
+  // Menu Bar 1-Click Theme Toggle + Control Center controls
+  document.getElementById("mbThemeBtn")?.addEventListener("click", () => {
+    applyTheme(currentTheme === "dark" ? "light" : "dark");
+  });
   document.getElementById("ccDarkBtn")?.addEventListener("click", () => applyTheme("dark"));
   document.getElementById("ccLightBtn")?.addEventListener("click", () => applyTheme("light"));
   document.querySelectorAll(".cc-wp-btn").forEach(btn => {
@@ -947,10 +964,15 @@
       if (arg === "light" || arg === "dark") { applyTheme(arg); tPrint(`→ appearance: ${arg}`, "t-ok"); }
       else { applyTheme(currentTheme === "dark" ? "light" : "dark"); tPrint(`→ appearance: ${currentTheme}`, "t-ok"); }
     } else if (base === "wallpaper" || base === "wp") {
-      if (["yosemite", "sequoia", "mono", "studio"].includes(arg)) {
+      const order = ["yosemite", "sequoia", "mono", "studio"];
+      if (arg === "next" || !arg) {
+        const nextWp = order[(order.indexOf(currentWp) + 1) % order.length];
+        applyWallpaper(nextWp);
+        tPrint(`→ wallpaper: ${nextWp}`, "t-ok");
+      } else if (order.includes(arg)) {
         applyWallpaper(arg); tPrint(`→ wallpaper: ${arg}`, "t-ok");
       } else {
-        tPrint("wallpapers: yosemite | sequoia | mono | studio", "t-dim");
+        tPrint("wallpapers: yosemite | sequoia | mono | studio | next", "t-dim");
       }
     } else if (base === "rain") {
       toggleRainAudio();
