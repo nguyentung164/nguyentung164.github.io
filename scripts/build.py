@@ -540,6 +540,7 @@ def render_desktop_markup(tel, posts, is_preview=False):
 
   <!-- Desktop Workspace -->
   <main class="mac-desktop" id="macDesktop">
+    <div class="mac-snap-ghost" id="macSnapGhost" aria-hidden="true"></div>
 
     <!-- Translucent macOS Desktop Widgets (Top-Right) -->
     <aside class="mac-widgets" id="macWidgets" aria-label="Desktop Widgets">

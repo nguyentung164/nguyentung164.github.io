@@ -1,5 +1,6 @@
 /* ==========================================================================
-   tungOS Sequoia — Window Manager, Apps, Dock, Control Center & Spotlight
+   tungOS Sequoia — CoreAnimation Spring Window Manager, Genie Minimize,
+   Sequoia Edge-Snap, Inertia Dock Magnification & In-App Micro-Motion
    ========================================================================== */
 (() => {
   const dataEl = document.getElementById("tungos-data");
@@ -9,7 +10,10 @@
   const root = document.documentElement;
   const screenEl = document.getElementById("macScreen");
   const desktopEl = document.getElementById("macDesktop");
+  const wpWrap = screenEl?.querySelector(".mac-wallpapers");
+  const snapGhost = document.getElementById("macSnapGhost");
   const activeAppLabel = document.getElementById("mbActiveApp");
+  const reducedMotion = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
   const APP_TITLES = {
     portfolio: "Portfolio",
@@ -47,6 +51,34 @@
   applyTheme(currentTheme);
   applyWallpaper(currentWp);
 
+  /* ── Subtle Wallpaper Depth Parallax (idle-stopping RAF lerp) ── */
+  let wpTX = 0, wpTY = 0, wpCX = 0, wpCY = 0, wpRaf = 0;
+  function tickWpParallax() {
+    wpCX += (wpTX - wpCX) * 0.07;
+    wpCY += (wpTY - wpCY) * 0.07;
+    if (wpWrap) {
+      wpWrap.style.setProperty("--wp-x", wpCX.toFixed(2) + "px");
+      wpWrap.style.setProperty("--wp-y", wpCY.toFixed(2) + "px");
+    }
+    if (Math.abs(wpTX - wpCX) > 0.04 || Math.abs(wpTY - wpCY) > 0.04) {
+      wpRaf = requestAnimationFrame(tickWpParallax);
+    } else {
+      wpRaf = 0;
+    }
+  }
+  if (!reducedMotion && screenEl) {
+    screenEl.addEventListener("pointermove", e => {
+      const r = screenEl.getBoundingClientRect();
+      wpTX = -((e.clientX - r.left) / r.width - 0.5) * 10;
+      wpTY = -((e.clientY - r.top) / r.height - 0.5) * 7;
+      if (!wpRaf) wpRaf = requestAnimationFrame(tickWpParallax);
+    });
+    screenEl.addEventListener("pointerleave", () => {
+      wpTX = 0; wpTY = 0;
+      if (!wpRaf) wpRaf = requestAnimationFrame(tickWpParallax);
+    });
+  }
+
   /* ── Live UTC+7 macOS Menu Bar & Widget Clocks ── */
   const DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
   const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
@@ -66,11 +98,51 @@
   updateClocks();
   setInterval(updateClocks, 15000);
 
-  /* ── Responsive Initial Window Layout ── */
+  /* ── Window Geometry, Spring Morph, Genie Minimize & Focus Engine ── */
   let topZ = 24;
   let focusedApp = "portfolio";
+  const savedRects = new Map();
+  const morphTimers = new WeakMap();
 
-  function layoutDefaultWindows() {
+  function setWinRect(el, x, y, w, h, animate = false) {
+    if (!el) return;
+    if (animate && !reducedMotion) {
+      el.classList.add("win-morphing");
+      clearTimeout(morphTimers.get(el));
+      morphTimers.set(el, setTimeout(() => el.classList.remove("win-morphing"), 430));
+    } else {
+      el.classList.remove("win-morphing");
+    }
+    el.style.left = Math.max(8, Math.round(x)) + "px";
+    el.style.top = Math.max(8, Math.round(y)) + "px";
+    el.style.width = Math.round(w) + "px";
+    el.style.height = Math.round(h) + "px";
+  }
+
+  function isWinOpen(win) {
+    return Boolean(win && !win.classList.contains("win-hidden") && !win.classList.contains("win-minimized"));
+  }
+
+  function computeGenieVector(win, id) {
+    const dockBtn = document.querySelector(`.dock-item[data-app="${id}"]`);
+    if (!dockBtn || !win) return { dx: 0, dy: 240, skew: 0 };
+    const wr = win.getBoundingClientRect();
+    const dr = dockBtn.getBoundingClientRect();
+    const dx = (dr.left + dr.width / 2) - (wr.left + wr.width / 2);
+    const dy = (dr.top + dr.height / 2) - (wr.top + wr.height / 2);
+    const skew = Math.max(-14, Math.min(14, -dx * 0.03));
+    return { dx, dy, skew };
+  }
+
+  function pulseDockIcon(id, cls) {
+    const dockBtn = document.querySelector(`.dock-item[data-app="${id}"]`);
+    if (!dockBtn || reducedMotion) return;
+    dockBtn.classList.remove("bouncing", "absorbing");
+    void dockBtn.offsetWidth;
+    dockBtn.classList.add(cls);
+  }
+
+  function layoutDefaultWindows(animate = false) {
     const w = desktopEl.clientWidth || 1200;
     const h = desktopEl.clientHeight || 680;
     const compact = w < 980;
@@ -82,36 +154,36 @@
     const ac = document.getElementById("win-activity");
     const ab = document.getElementById("win-about");
 
+    savedRects.clear();
+    [pf, tm, nt, ac, ab].forEach(el => el?.classList.remove("win-max", "win-minimized"));
+
     if (mobile) {
-      [pf, tm, nt, ac, ab].forEach(el => {
-        el.classList.remove("win-max");
-        el.classList.add("win-hidden");
-      });
+      [pf, tm, nt, ac, ab].forEach(el => el?.classList.add("win-hidden"));
       pf.classList.remove("win-hidden");
-      focusApp("portfolio");
+      focusApp("portfolio", { silent: true });
       return;
     }
 
     if (compact) {
-      setWinRect(pf, 14, 14, Math.min(454, w - 248), Math.min(436, h - 92));
-      setWinRect(tm, Math.max(160, w - 372), Math.max(238, h - 310), 358, 232);
-      setWinRect(nt, 36, 20, Math.min(600, w - 72), Math.min(430, h - 98));
-      setWinRect(ac, 96, 26, Math.min(480, w - 140), Math.min(390, h - 102));
-      setWinRect(ab, Math.round((w - 310) / 2), Math.max(24, Math.round((h - 336) / 2) - 14), 310, 326);
+      setWinRect(pf, 14, 14, Math.min(454, w - 248), Math.min(436, h - 92), animate);
+      setWinRect(tm, Math.max(160, w - 372), Math.max(238, h - 310), 358, 232, animate);
+      setWinRect(nt, 36, 20, Math.min(600, w - 72), Math.min(430, h - 98), false);
+      setWinRect(ac, 96, 26, Math.min(480, w - 140), Math.min(390, h - 102), false);
+      setWinRect(ab, Math.round((w - 310) / 2), Math.max(24, Math.round((h - 336) / 2) - 14), 310, 326, false);
     } else {
       const pfW = Math.min(578, Math.round(w * 0.45));
       const pfH = Math.min(452, h - 104);
       const tmW = Math.min(420, Math.max(360, w - pfW - 280));
       const tmX = Math.min(w - tmW - 242, pfW + 44);
-      setWinRect(pf, 28, 22, pfW, pfH);
-      setWinRect(tm, Math.max(pfW + 40, tmX), Math.max(198, h - 352), tmW, 272);
-      setWinRect(nt, Math.round((w - Math.min(720, w - 160)) / 2), 34, Math.min(720, w - 160), Math.min(490, h - 116));
-      setWinRect(ac, Math.round((w - 530) / 2) + 30, 48, 530, Math.min(440, h - 120));
-      setWinRect(ab, Math.round((w - 330) / 2), Math.max(40, Math.round((h - 350) / 2) - 18), 330, 342);
+      setWinRect(pf, 28, 22, pfW, pfH, animate);
+      setWinRect(tm, Math.max(pfW + 40, tmX), Math.max(198, h - 352), tmW, 272, animate);
+      setWinRect(nt, Math.round((w - Math.min(720, w - 160)) / 2), 34, Math.min(720, w - 160), Math.min(490, h - 116), false);
+      setWinRect(ac, Math.round((w - 530) / 2) + 30, 48, 530, Math.min(440, h - 120), false);
+      setWinRect(ab, Math.round((w - 330) / 2), Math.max(40, Math.round((h - 350) / 2) - 18), 330, 342, false);
     }
 
-    pf.classList.remove("win-hidden", "win-max");
-    tm.classList.remove("win-hidden", "win-max");
+    pf.classList.remove("win-hidden");
+    tm.classList.remove("win-hidden");
     nt.classList.add("win-hidden");
     ac.classList.add("win-hidden");
     ab.classList.add("win-hidden");
@@ -122,52 +194,46 @@
     }
   }
 
-  function setWinRect(el, x, y, w, h) {
-    if (!el) return;
-    el.style.left = Math.max(8, Math.round(x)) + "px";
-    el.style.top = Math.max(8, Math.round(y)) + "px";
-    el.style.width = Math.round(w) + "px";
-    el.style.height = Math.round(h) + "px";
-  }
-
   function focusApp(id, opts = {}) {
     const win = document.getElementById("win-" + id);
     if (!win) return;
     const isMobile = (desktopEl.clientWidth || window.innerWidth) <= 680;
     if (isMobile) {
       document.querySelectorAll(".mac-win").forEach(w => {
-        if (w !== win) w.classList.add("win-hidden");
+        if (w !== win) {
+          w.classList.add("win-hidden");
+          w.classList.remove("win-minimized");
+        }
       });
     }
     const wasHidden = win.classList.contains("win-hidden");
-    win.classList.remove("win-hidden");
+    const wasMinimized = win.classList.contains("win-minimized");
+
+    win.classList.remove("win-hidden", "win-minimized");
     topZ += 1;
     win.style.zIndex = topZ;
     focusedApp = id;
     document.querySelectorAll(".mac-win").forEach(w => w.classList.toggle("focused", w === win));
     if (activeAppLabel) activeAppLabel.textContent = APP_TITLES[id] || "tungOS";
 
-    if (wasHidden && !opts.silent) {
-      const dockBtn = document.querySelector(`.dock-item[data-app="${id}"]`);
-      if (dockBtn) {
-        dockBtn.classList.remove("bouncing");
-        void dockBtn.offsetWidth;
-        dockBtn.classList.add("bouncing");
-      }
+    if (!opts.silent) {
+      if (wasHidden) pulseDockIcon(id, "bouncing");
+      else if (wasMinimized) pulseDockIcon(id, "absorbing");
     }
+
+    if ((wasHidden || wasMinimized) && id === "activity") {
+      animateActivityMonitor();
+    }
+
     syncDock();
-    if (id === "terminal" && !isMobile) {
+    if (id === "terminal" && !isMobile && !opts.silent) {
       setTimeout(() => document.getElementById("termInput")?.focus(), 40);
     }
   }
 
-  function closeApp(id) {
-    const win = document.getElementById("win-" + id);
-    if (!win) return;
-    win.classList.add("win-hidden");
-    win.classList.remove("focused", "win-max");
-    syncDock();
-    const visible = [...document.querySelectorAll(".mac-win:not(.win-hidden)")]
+  function focusNextTopWindow() {
+    const visible = [...document.querySelectorAll(".mac-win")]
+      .filter(isWinOpen)
       .sort((a, b) => Number(b.style.zIndex || 0) - Number(a.style.zIndex || 0));
     if (visible[0]) {
       focusApp(visible[0].dataset.win, { silent: true });
@@ -176,47 +242,128 @@
     }
   }
 
+  function minimizeApp(id) {
+    const win = document.getElementById("win-" + id);
+    if (!win || !isWinOpen(win)) return;
+    const { dx, dy, skew } = computeGenieVector(win, id);
+    win.style.setProperty("--genie-x", dx.toFixed(1) + "px");
+    win.style.setProperty("--genie-y", dy.toFixed(1) + "px");
+    win.style.setProperty("--genie-skew", skew.toFixed(1) + "deg");
+    win.classList.remove("focused");
+    win.classList.add("win-minimized");
+    setTimeout(() => pulseDockIcon(id, "absorbing"), 170);
+    syncDock();
+    focusNextTopWindow();
+  }
+
+  function closeApp(id) {
+    const win = document.getElementById("win-" + id);
+    if (!win) return;
+    win.classList.remove("focused", "win-minimized");
+    win.classList.add("win-hidden");
+    if (win.classList.contains("win-max")) {
+      win.classList.remove("win-max");
+      const prev = savedRects.get(id);
+      if (prev) setWinRect(win, prev.left, prev.top, prev.width, prev.height, false);
+      savedRects.delete(id);
+    }
+    syncDock();
+    focusNextTopWindow();
+  }
+
   function toggleZoom(id) {
     const win = document.getElementById("win-" + id);
     if (!win) return;
     focusApp(id, { silent: true });
-    win.classList.toggle("win-max");
+    const w = desktopEl.clientWidth || 1000;
+    const h = desktopEl.clientHeight || 600;
+    if (win.classList.contains("win-max")) {
+      const prev = savedRects.get(id);
+      win.classList.remove("win-max");
+      if (prev) {
+        setWinRect(win, prev.left, prev.top, prev.width, prev.height, true);
+      }
+      savedRects.delete(id);
+    } else {
+      savedRects.set(id, {
+        left: win.offsetLeft,
+        top: win.offsetTop,
+        width: win.offsetWidth,
+        height: win.offsetHeight
+      });
+      win.classList.add("win-max");
+      setWinRect(win, 8, 8, w - 16, h - 76, true);
+    }
   }
 
   function tileWindows() {
     const w = desktopEl.clientWidth || 1000;
     const h = desktopEl.clientHeight || 600;
-    const visible = [...document.querySelectorAll(".mac-win:not(.win-hidden)")];
-    if (!visible.length) { focusApp("portfolio"); focusApp("terminal"); return tileWindows(); }
+    const visible = [...document.querySelectorAll(".mac-win")].filter(isWinOpen);
+    if (!visible.length) {
+      focusApp("portfolio", { silent: true });
+      focusApp("terminal", { silent: true });
+      return tileWindows();
+    }
     const pad = 12, dockH = 74;
     const count = Math.min(visible.length, 2);
     const eachW = Math.floor((w - pad * (count + 1)) / count);
     visible.slice(0, count).forEach((win, i) => {
       win.classList.remove("win-max");
-      setWinRect(win, pad + i * (eachW + pad), pad, eachW, h - dockH - pad);
+      savedRects.delete(win.dataset.win);
+      setWinRect(win, pad + i * (eachW + pad), pad, eachW, h - dockH - pad, true);
     });
   }
 
   function syncDock() {
     document.querySelectorAll(".dock-item[data-app]").forEach(btn => {
       const win = document.getElementById("win-" + btn.dataset.app);
-      btn.classList.toggle("running", Boolean(win && !win.classList.contains("win-hidden")));
+      const activeOrMin = Boolean(win && !win.classList.contains("win-hidden"));
+      btn.classList.toggle("running", activeOrMin);
     });
   }
 
-  /* ── Window Pointer Drag, Resize & Traffic Light Bindings ── */
+  /* ── Window Pointer Drag, Resize, Sequoia Edge-Snap & Traffic Lights ── */
   document.querySelectorAll(".mac-win").forEach(win => {
     win.addEventListener("pointerdown", () => focusApp(win.dataset.win, { silent: true }));
   });
 
-  document.querySelectorAll(".tl-close, .tl-min").forEach(btn => {
+  document.querySelectorAll(".tl-close").forEach(btn => {
     btn.addEventListener("click", e => { e.stopPropagation(); closeApp(btn.dataset.target); });
+  });
+  document.querySelectorAll(".tl-min").forEach(btn => {
+    btn.addEventListener("click", e => { e.stopPropagation(); minimizeApp(btn.dataset.target); });
   });
   document.querySelectorAll(".tl-zoom").forEach(btn => {
     btn.addEventListener("click", e => { e.stopPropagation(); toggleZoom(btn.dataset.target); });
   });
 
   let drag = null;
+  let activeSnap = null;
+
+  function showSnapGhost(zone) {
+    if (!snapGhost) return;
+    if (!zone) {
+      snapGhost.classList.remove("visible");
+      activeSnap = null;
+      return;
+    }
+    const w = desktopEl.clientWidth || 1000;
+    const h = desktopEl.clientHeight || 600;
+    const pad = 10, dockH = 74;
+    const rect = zone === "left"
+      ? { x: pad, y: pad, w: Math.floor((w - pad * 3) / 2), h: h - dockH - pad }
+      : zone === "right"
+        ? { x: Math.floor((w - pad * 3) / 2) + pad * 2, y: pad, w: Math.floor((w - pad * 3) / 2), h: h - dockH - pad }
+        : { x: 8, y: 8, w: w - 16, h: h - 76 };
+    activeSnap = { zone, rect };
+    snapGhost.style.left = rect.x + "px";
+    snapGhost.style.top = rect.y + "px";
+    snapGhost.style.width = rect.w + "px";
+    snapGhost.style.height = rect.h + "px";
+    snapGhost.classList.add("visible");
+  }
+
   document.querySelectorAll(".mac-titlebar").forEach(bar => {
     bar.addEventListener("dblclick", e => {
       if (e.target.closest("button")) return;
@@ -225,8 +372,24 @@
     bar.addEventListener("pointerdown", e => {
       if (e.target.closest("button")) return;
       const win = document.getElementById("win-" + bar.dataset.drag);
-      if (!win || win.classList.contains("win-max")) return;
+      if (!win) return;
       focusApp(win.dataset.win, { silent: true });
+
+      // Smoothly un-maximize if dragging a maximized window
+      if (win.classList.contains("win-max")) {
+        const prev = savedRects.get(win.dataset.win);
+        win.classList.remove("win-max");
+        if (prev) {
+          const dr = desktopEl.getBoundingClientRect();
+          const relX = (e.clientX - dr.left) / Math.max(1, dr.width);
+          const newL = Math.max(8, Math.round((e.clientX - dr.left) - prev.width * relX));
+          setWinRect(win, newL, 8, prev.width, prev.height, false);
+        }
+        savedRects.delete(win.dataset.win);
+      }
+
+      win.classList.remove("win-morphing");
+      win.classList.add("win-dragging");
       drag = {
         mode: "move",
         win,
@@ -243,8 +406,36 @@
       const maxY = Math.max(0, desktopEl.clientHeight - 54);
       drag.win.style.left = Math.min(maxX, Math.max(-drag.win.offsetWidth + 96, drag.ol + dx)) + "px";
       drag.win.style.top  = Math.min(maxY, Math.max(0, drag.ot + dy)) + "px";
+
+      // Sequoia Edge-Snap Detection
+      if (desktopEl.clientWidth > 680) {
+        const dr = desktopEl.getBoundingClientRect();
+        const px = e.clientX - dr.left;
+        const py = e.clientY - dr.top;
+        if (px <= 18) showSnapGhost("left");
+        else if (px >= dr.width - 18) showSnapGhost("right");
+        else if (py <= 12) showSnapGhost("top");
+        else showSnapGhost(null);
+      }
     });
-    bar.addEventListener("pointerup", () => { drag = null; });
+    bar.addEventListener("pointerup", () => {
+      if (!drag) return;
+      const wEl = drag.win;
+      wEl.classList.remove("win-dragging");
+      if (activeSnap) {
+        const snap = activeSnap;
+        showSnapGhost(null);
+        savedRects.set(wEl.dataset.win, {
+          left: drag.ol,
+          top: drag.ot,
+          width: wEl.offsetWidth,
+          height: wEl.offsetHeight
+        });
+        if (snap.zone === "top") wEl.classList.add("win-max");
+        setWinRect(wEl, snap.rect.x, snap.rect.y, snap.rect.w, snap.rect.h, true);
+      }
+      drag = null;
+    });
   });
 
   document.querySelectorAll(".mac-resize").forEach(grip => {
@@ -252,7 +443,9 @@
       e.stopPropagation();
       const win = document.getElementById("win-" + grip.dataset.resize);
       if (!win) return;
-      win.classList.remove("win-max");
+      win.classList.remove("win-max", "win-morphing");
+      win.classList.add("win-dragging");
+      savedRects.delete(win.dataset.win);
       focusApp(win.dataset.win, { silent: true });
       drag = {
         mode: "resize",
@@ -269,20 +462,40 @@
       drag.win.style.width = nw + "px";
       drag.win.style.height = nh + "px";
     });
-    grip.addEventListener("pointerup", () => { drag = null; });
+    grip.addEventListener("pointerup", () => {
+      if (drag?.win) drag.win.classList.remove("win-dragging");
+      drag = null;
+    });
   });
 
-  /* ── Dock Launch + Parabolic macOS Magnification ── */
+  /* ── Inertia-Damped Parabolic macOS Dock Magnification (120Hz silky lerp) ── */
   const dockEl = document.getElementById("macDock");
   const dockItems = [...dockEl.querySelectorAll(".dock-item")];
+  const dockState = dockItems.map(() => ({ cs: 1, cl: 0, ts: 1, tl: 0 }));
+  let dockRaf = 0;
+
+  function tickDock() {
+    let moving = false;
+    dockItems.forEach((item, i) => {
+      const s = dockState[i];
+      s.cs += (s.ts - s.cs) * 0.24;
+      s.cl += (s.tl - s.cl) * 0.24;
+      if (Math.abs(s.ts - s.cs) > 0.002 || Math.abs(s.tl - s.cl) > 0.04) moving = true;
+      else { s.cs = s.ts; s.cl = s.tl; }
+      item.style.transform = (s.cs === 1 && s.cl === 0)
+        ? ""
+        : `translateY(${-s.cl.toFixed(2)}px) scale(${s.cs.toFixed(3)})`;
+    });
+    dockRaf = moving ? requestAnimationFrame(tickDock) : 0;
+  }
 
   dockItems.forEach(btn => {
     if (btn.dataset.app) {
       btn.addEventListener("click", () => {
         const id = btn.dataset.app;
         const win = document.getElementById("win-" + id);
-        if (win && !win.classList.contains("win-hidden") && win.classList.contains("focused")) {
-          closeApp(id);
+        if (win && isWinOpen(win) && win.classList.contains("focused")) {
+          minimizeApp(id);
         } else {
           focusApp(id);
         }
@@ -290,22 +503,25 @@
     }
   });
 
-  dockEl.addEventListener("pointermove", e => {
-    if (window.innerWidth <= 680) return;
-    dockItems.forEach(item => {
-      const r = item.getBoundingClientRect();
-      const center = r.left + r.width / 2;
-      const dist = Math.abs(e.clientX - center);
-      const maxD = 128;
-      const t = Math.max(0, 1 - dist / maxD);
-      const scale = 1 + Math.sin(t * Math.PI * 0.5) * 0.34;
-      const lift = Math.sin(t * Math.PI * 0.5) * 9;
-      item.style.transform = `translateY(${-lift.toFixed(1)}px) scale(${scale.toFixed(3)})`;
+  if (!reducedMotion) {
+    dockEl.addEventListener("pointermove", e => {
+      if (window.innerWidth <= 680) return;
+      dockItems.forEach((item, i) => {
+        const r = item.getBoundingClientRect();
+        const center = r.left + r.width / 2;
+        const dist = Math.abs(e.clientX - center);
+        const t = Math.max(0, 1 - dist / 132);
+        const curve = Math.sin(t * Math.PI * 0.5);
+        dockState[i].ts = 1 + curve * 0.36;
+        dockState[i].tl = curve * 10;
+      });
+      if (!dockRaf) dockRaf = requestAnimationFrame(tickDock);
     });
-  });
-  dockEl.addEventListener("pointerleave", () => {
-    dockItems.forEach(item => { item.style.transform = ""; });
-  });
+    dockEl.addEventListener("pointerleave", () => {
+      dockState.forEach(s => { s.ts = 1; s.tl = 0; });
+      if (!dockRaf) dockRaf = requestAnimationFrame(tickDock);
+    });
+  }
 
   /* ── Menu Bar Dropdowns, Control Center & Desktop Context Menu ── */
   const ccEl = document.getElementById("macCC");
@@ -362,15 +578,14 @@
     ctxMenu.classList.add("open");
   });
 
-  // Wire menu & context actions
   document.querySelectorAll("[data-action]").forEach(el => {
     el.addEventListener("click", () => {
       const act = el.dataset.action;
       closePopovers();
       if (act.startsWith("open:")) focusApp(act.slice(5));
       else if (act === "tile") tileWindows();
-      else if (act === "reset") layoutDefaultWindows();
-      else if (act === "close-all") ["portfolio", "terminal", "notes", "activity", "about"].forEach(closeApp);
+      else if (act === "reset") layoutDefaultWindows(true);
+      else if (act === "close-all") ["portfolio", "terminal", "notes", "activity", "about"].forEach(minimizeApp);
       else if (act === "toggle-theme") applyTheme(currentTheme === "dark" ? "light" : "dark");
       else if (act === "next-wp") {
         const order = ["yosemite", "sequoia", "mono", "studio"];
@@ -428,13 +643,12 @@
   }
   document.getElementById("ccRainBtn")?.addEventListener("click", toggleRainAudio);
 
-  // Desktop Icons & Widgets click triggers
   document.querySelectorAll("[data-launch]").forEach(el => {
     el.addEventListener("click", () => focusApp(el.dataset.launch));
   });
 
   /* ====================================================================
-     APP 1: PORTFOLIO.APP (Sidebar + Detail Inspector + Mini UI Preview)
+     APP 1: PORTFOLIO.APP (Staggered Cards + Slide-Forward Detail View)
   ==================================================================== */
   const pfMain = document.getElementById("pfMain");
   const pfSideBtns = [...document.querySelectorAll(".sb-item[data-cat]")];
@@ -458,19 +672,21 @@
       if (!p) { pfSelected = null; return renderPortfolio(); }
       const preview = PREVIEWS[p.repo] || "";
       pfMain.innerHTML = `
-        <div class="pf-head">
-          <button type="button" class="mac-btn" id="pfBackBtn">← All Apps</button>
-          <span class="pf-badge">${esc(p.tag)} · ${p.releases} releases</span>
-        </div>
-        <div style="margin-top:4px;">
-          <h2 style="font-size:17px;margin-bottom:4px;">${esc(p.name)}</h2>
-          <p class="pf-desc" style="margin-bottom:5px;">${esc(p.en)}</p>
-          <p class="pf-desc" style="opacity:.82;">${esc(p.vi)}</p>
-          <div class="pf-tags">${p.stack.map(s => `<span class="pf-tag">${esc(s)}</span>`).join("")}</div>
-          ${preview ? `<pre class="pf-preview-box">${esc(preview)}</pre>` : ""}
-          <div class="pf-detail-actions">
-            <a class="mac-btn mac-btn-primary" href="${esc(p.release_url)}" target="_blank" rel="noopener noreferrer">Download ${esc(p.tag)} ↓</a>
-            <a class="mac-btn" href="${esc(p.repo_url)}" target="_blank" rel="noopener noreferrer">View Source on GitHub ↗</a>
+        <div class="pf-detail-anim">
+          <div class="pf-head">
+            <button type="button" class="mac-btn" id="pfBackBtn">← All Apps</button>
+            <span class="pf-badge">${esc(p.tag)} · ${p.releases} releases</span>
+          </div>
+          <div style="margin-top:10px;">
+            <h2 style="font-size:17px;margin-bottom:4px;">${esc(p.name)}</h2>
+            <p class="pf-desc" style="margin-bottom:5px;">${esc(p.en)}</p>
+            <p class="pf-desc" style="opacity:.82;">${esc(p.vi)}</p>
+            <div class="pf-tags">${p.stack.map(s => `<span class="pf-tag">${esc(s)}</span>`).join("")}</div>
+            ${preview ? `<pre class="pf-preview-box">${esc(preview)}</pre>` : ""}
+            <div class="pf-detail-actions">
+              <a class="mac-btn mac-btn-primary" href="${esc(p.release_url)}" target="_blank" rel="noopener noreferrer">Download ${esc(p.tag)} ↓</a>
+              <a class="mac-btn" href="${esc(p.repo_url)}" target="_blank" rel="noopener noreferrer">View Source on GitHub ↗</a>
+            </div>
           </div>
         </div>`;
       document.getElementById("pfBackBtn")?.addEventListener("click", () => { pfSelected = null; renderPortfolio(); });
@@ -499,9 +715,9 @@
         <span class="mono" style="font-size:10px;color:var(--mac-fg-3);">${DATA.telemetry.total_releases} RELEASES</span>
       </div>`;
 
-    items.forEach(p => {
+    items.forEach((p, idx) => {
       htmlStr += `
-        <div class="pf-card" data-open-proj="${esc(p.repo)}">
+        <div class="pf-card" style="--stagger:${idx}" data-open-proj="${esc(p.repo)}">
           <div class="pf-card-top">
             <span class="pf-app-title">${esc(p.name)}</span>
             <span class="pf-badge">${esc(p.tag)}</span>
@@ -513,7 +729,7 @@
 
     if (pfCat === "all" || pfCat === "community") {
       htmlStr += `
-        <div class="pf-card" style="cursor:default;">
+        <div class="pf-card" style="--stagger:${items.length};cursor:default;">
           <div class="pf-card-top">
             <span class="pf-app-title">Community Vietnamese Packs</span>
             <span class="pf-badge">Open Source</span>
@@ -542,7 +758,7 @@
   renderPortfolio();
 
   /* ====================================================================
-     APP 2: NOTES.APP (Apple Notes Full Markdown Reader + Search)
+     APP 2: NOTES.APP (Smooth Article Reveal + Copy Feedback)
   ==================================================================== */
   const notesListEl = document.getElementById("notesList");
   const notesReaderEl = document.getElementById("notesReader");
@@ -574,17 +790,20 @@
     if (!post || !notesReaderEl) return;
     const standaloneHref = DATA.is_preview ? `https://nguyentung164.github.io/blog/${post.slug}/` : `blog/${post.slug}/`;
     notesReaderEl.innerHTML = `
-      <div class="nr-head">
-        <span class="nr-meta">${esc(post.date)} · ${post.read_mins} min read · ${post.tags.map(t => "#" + t).join(" ")}</span>
-        <a class="mac-btn" style="padding:3px 8px;font-size:10.5px;" href="${esc(standaloneHref)}" ${DATA.is_preview ? 'target="_blank" rel="noopener noreferrer"' : ""}>Permalink ↗</a>
-      </div>
-      <h2 class="nr-title">${esc(post.title)}</h2>
-      <div class="nr-prose">${post.body_html}</div>`;
+      <div class="notes-reader-inner">
+        <div class="nr-head">
+          <span class="nr-meta">${esc(post.date)} · ${post.read_mins} min read · ${post.tags.map(t => "#" + t).join(" ")}</span>
+          <a class="mac-btn" style="padding:3px 8px;font-size:10.5px;" href="${esc(standaloneHref)}" ${DATA.is_preview ? 'target="_blank" rel="noopener noreferrer"' : ""}>Permalink ↗</a>
+        </div>
+        <h2 class="nr-title">${esc(post.title)}</h2>
+        <div class="nr-prose">${post.body_html}</div>
+      </div>`;
+    notesReaderEl.scrollTop = 0;
     notesReaderEl.querySelectorAll(".copy-btn").forEach(btn => {
       btn.addEventListener("click", () => {
         const code = btn.closest(".code-block")?.querySelector("code")?.textContent || "";
         navigator.clipboard?.writeText(code).catch(() => {});
-        btn.textContent = "COPIED";
+        btn.textContent = "COPIED ✓";
         setTimeout(() => { btn.textContent = "COPY"; }, 1200);
       });
     });
@@ -600,16 +819,23 @@
   renderNotesList("");
 
   /* ====================================================================
-     APP 3: ACTIVITY MONITOR & DESKTOP MATRIX WIDGET
+     APP 3: ACTIVITY MONITOR (Animated Bar Growth + KPI Roll-Up + Radar Dot)
   ==================================================================== */
   function buildMatrixHTML(matrix) {
     const maxV = Math.max(1, ...matrix.flatMap(([, row]) => row));
-    return `<div class="act-matrix">${matrix.map(([label, row]) => `
+    let latestCol = -1;
+    if (matrix[0]) {
+      for (let c = matrix[0][1].length - 1; c >= 0; c--) {
+        if (matrix[0][1][c] > 0) { latestCol = c; break; }
+      }
+    }
+    return `<div class="act-matrix">${matrix.map(([label, row], rIdx) => `
       <div class="act-row">
         <span class="act-lbl">${esc(label)}</span>
-        ${row.map(v => {
+        ${row.map((v, cIdx) => {
           const lvl = v === 0 ? "" : v >= maxV * 0.65 ? "l3" : v >= maxV * 0.28 ? "l2" : "l1";
-          return `<span class="act-dot ${lvl}" title="${esc(label)}: ${v}"></span>`;
+          const isPulse = rIdx === 0 && cIdx === latestCol ? " pulse" : "";
+          return `<span class="act-dot ${lvl}${isPulse}" title="${esc(label)}: ${v}"></span>`;
         }).join("")}
       </div>`).join("")}</div>`;
   }
@@ -620,8 +846,7 @@
   if (wMat) wMat.innerHTML = matrixHTML;
   if (amMat) amMat.innerHTML = matrixHTML;
 
-  // 24h Coding Hours SVG Chart
-  (function drawHours() {
+  function drawHours() {
     const svg = document.getElementById("amHoursSvg");
     if (!svg) return;
     const hrs = DATA.telemetry.hours_24;
@@ -634,13 +859,36 @@
       const h = Math.max(2, (v / maxV) * 52);
       const x = i * (barW + gap) + 4;
       const isPeak = i === peakI;
-      out += `<rect x="${x.toFixed(1)}" y="${(baseY - h).toFixed(1)}" width="${barW}" height="${h.toFixed(1)}" rx="3" fill="${isPeak ? "var(--mac-accent)" : "currentColor"}" fill-opacity="${isPeak ? 0.95 : (0.22 + (v / maxV) * 0.45).toFixed(2)}"/>`;
+      out += `<rect class="am-bar" style="--bi:${i}" x="${x.toFixed(1)}" y="${(baseY - h).toFixed(1)}" width="${barW}" height="${h.toFixed(1)}" rx="3" fill="${isPeak ? "var(--mac-accent)" : "currentColor"}" fill-opacity="${isPeak ? 0.95 : (0.22 + (v / maxV) * 0.45).toFixed(2)}"/>`;
       if (i % 4 === 0) {
         out += `<text x="${(x + barW / 2).toFixed(1)}" y="78" text-anchor="middle" font-size="9" font-family="ui-monospace,monospace" fill="currentColor" fill-opacity="0.52">${String(i).padStart(2, "0")}h</text>`;
       }
     });
     svg.innerHTML = out;
-  })();
+  }
+  drawHours();
+
+  function animateActivityMonitor() {
+    drawHours();
+    if (reducedMotion) return;
+    const kpis = document.querySelectorAll("#win-activity .am-val");
+    const targets = [
+      { el: kpis[0], end: DATA.telemetry.total_releases, suffix: "" },
+      { el: kpis[1], end: DATA.telemetry.total_commits, suffix: "" },
+      { el: kpis[2], end: DATA.telemetry.years, suffix: "+" }
+    ];
+    const start = performance.now();
+    const dur = 500;
+    function step(now) {
+      const t = Math.min(1, (now - start) / dur);
+      const ease = 1 - Math.pow(1 - t, 3);
+      targets.forEach(item => {
+        if (item.el) item.el.textContent = Math.round(item.end * ease) + item.suffix;
+      });
+      if (t < 1) requestAnimationFrame(step);
+    }
+    requestAnimationFrame(step);
+  }
 
   /* ====================================================================
      APP 4: TERMINAL.APP (Real Interactive ZSH Shell)
@@ -672,7 +920,7 @@
 
     if (base === "help") {
       tPrint("neofetch · projects · notes · whoami · cat bio.txt", "t-dim");
-      tPrint("open <portfolio|notes|activity|about>", "t-dim");
+      tPrint("open <portfolio|notes|activity|about> · tile · reset", "t-dim");
       tPrint("wallpaper <yosemite|sequoia|mono|studio> · theme <dark|light> · rain · clear", "t-dim");
     } else if (base === "neofetch") {
       tPrint(" [164]  tung@tungOS Sequoia 1.64", "t-ok");
@@ -691,6 +939,10 @@
       const map = { portfolio: "portfolio", notes: "notes", activity: "activity", telemetry: "activity", about: "about" };
       if (map[arg]) { focusApp(map[arg]); tPrint(`→ launched ${APP_TITLES[map[arg]]}`, "t-ok"); }
       else tPrint("usage: open <portfolio|notes|activity|about>", "t-dim");
+    } else if (base === "tile") {
+      tileWindows(); tPrint("→ tiled open windows side-by-side", "t-ok");
+    } else if (base === "reset") {
+      layoutDefaultWindows(true); tPrint("→ reset desktop layout", "t-ok");
     } else if (base === "theme") {
       if (arg === "light" || arg === "dark") { applyTheme(arg); tPrint(`→ appearance: ${arg}`, "t-ok"); }
       else { applyTheme(currentTheme === "dark" ? "light" : "dark"); tPrint(`→ appearance: ${currentTheme}`, "t-ok"); }
@@ -750,7 +1002,8 @@
       { label: "Wallpaper: Sequoia Misty Peaks", meta: "WALLPAPER", run: () => applyWallpaper("sequoia") },
       { label: "Wallpaper: Monochrome Ridge", meta: "WALLPAPER", run: () => applyWallpaper("mono") },
       { label: "Wallpaper: Studio 164 Desk", meta: "WALLPAPER", run: () => applyWallpaper("studio") },
-      { label: "Tile Open Windows Side-by-Side", meta: "WINDOW", run: tileWindows }
+      { label: "Tile Open Windows Side-by-Side", meta: "WINDOW", run: tileWindows },
+      { label: "Reset Desktop Layout", meta: "WINDOW", run: () => layoutDefaultWindows(true) }
     ];
     DATA.projects.forEach(p => {
       list.push({
@@ -829,6 +1082,25 @@
     }
   });
 
+  /* ── Smooth Wake-Up Entrance Choreography (WAAPI, crisp 320ms) ── */
+  function playWakeChoreography() {
+    if (reducedMotion || !Element.prototype.animate) return;
+    const ease = "cubic-bezier(0.22, 1, 0.36, 1)";
+    const mb = document.querySelector(".mac-menubar");
+    mb?.animate([{ opacity: 0.4, transform: "translateY(-8px)" }, { opacity: 1, transform: "translateY(0)" }], { duration: 240, easing: ease });
+    dockEl?.animate([{ opacity: 0.25, transform: "translateY(22px) scale(0.94)" }, { opacity: 1, transform: "translateY(0) scale(1)" }], { duration: 340, easing: ease });
+    document.querySelectorAll(".mac-widget").forEach((w, i) => {
+      w.animate([{ opacity: 0.2, transform: "translateX(14px) scale(0.96)" }, { opacity: 1, transform: "translateX(0) scale(1)" }], { duration: 300, delay: i * 45, easing: ease });
+    });
+    ["win-portfolio", "win-terminal"].forEach((id, i) => {
+      const el = document.getElementById(id);
+      if (el && isWinOpen(el)) {
+        el.animate([{ opacity: 0.2, transform: "translateY(12px) scale(0.96)" }, { opacity: 1, transform: "translateY(0) scale(1)" }], { duration: 320, delay: i * 45, easing: ease });
+      }
+    });
+  }
+
   /* ── Initialize Layout ── */
-  layoutDefaultWindows();
+  layoutDefaultWindows(false);
+  playWakeChoreography();
 })();
