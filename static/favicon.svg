@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <rect width="64" height="64" rx="14" fill="#0A0B0E"/>
+  <g stroke="#FAFAFA" stroke-opacity="0.55" stroke-width="2.2" stroke-linecap="square">
+    <path d="M12 22V12H22"/>
+    <path d="M42 12H52V22"/>
+    <path d="M12 42V52H22"/>
+    <path d="M42 52H52V42"/>
+  </g>
+  <text x="32" y="40" text-anchor="middle" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="20" font-weight="700" letter-spacing="-1" fill="#FAFAFA">164</text>
+</svg>
