@@ -63,9 +63,7 @@ main {
 }
 
 @media (min-width: 1360px) {
-  .page-frame {
-    max-width: var(--max-w);
-    margin: 0 auto;
+  .section > .container {
     border-left: 1px solid var(--hairline-soft);
     border-right: 1px solid var(--hairline-soft);
   }
@@ -205,16 +203,57 @@ main {
   54%, 100% { transform: translateX(1440px); }
 }
 
-/* Hero Section (H5 Viewfinder + 164 + Project Activity Matrix) */
+/* Hero Section (H5 Viewfinder + 164 + Project Activity Matrix + Three.js T1 Topography) */
 .hero {
-  padding: 52px 0 44px;
+  position: relative;
+  padding: 64px 0 58px;
+  overflow: hidden;
+}
+
+.hero-webgl {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  pointer-events: none;
+  z-index: 0;
+  -webkit-mask-image: linear-gradient(180deg, rgba(0, 0, 0, 0.25) 0%, #000 22%, #000 76%, transparent 100%);
+  mask-image: linear-gradient(180deg, rgba(0, 0, 0, 0.25) 0%, #000 22%, #000 76%, transparent 100%);
+}
+
+.hero-scrim {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 1;
+  background:
+    radial-gradient(ellipse 56% 72% at 24% 48%, var(--bg) 0%, transparent 78%),
+    radial-gradient(ellipse 40% 62% at 78% 54%, var(--bg) 0%, transparent 82%);
+  opacity: 0.72;
 }
 
 .hero-grid {
+  position: relative;
+  z-index: 2;
   display: grid;
   grid-template-columns: minmax(0, 1.45fr) minmax(360px, 0.95fr);
   gap: 48px;
   align-items: end;
+}
+
+.webgl-caption {
+  position: relative;
+  z-index: 2;
+  margin-top: 28px;
+  display: flex;
+  justify-content: flex-end;
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--fg-dim);
+  user-select: none;
 }
 
 .hero-left {
@@ -1048,7 +1087,8 @@ main {
 
 @media (max-width: 860px) {
   .container { padding: 0 20px; }
-  .hero { padding: 36px 0 32px; }
+  .hero { padding: 40px 0 36px; }
+  .webgl-caption { display: none; }
   .hero-grid { grid-template-columns: 1fr; gap: 28px; }
   .hero-right { padding-left: 0; border-left: 0; padding-top: 20px; border-top: 1px solid var(--hairline-soft); }
   .ghost-164 { font-size: 68px; top: 8px; right: 0; }
