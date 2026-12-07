@@ -453,7 +453,7 @@ def base_shell(*, title: str, description: str, root_rel: str, active_nav: str, 
     </div>
   </header>
 
-  <main>
+  <main class="page-frame">
 {content}
   </main>
 
